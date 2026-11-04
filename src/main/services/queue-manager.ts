@@ -707,11 +707,8 @@ class QueueManager {
     const tasks = queueQueries.getQueueTasksByProject(projectId)
     const allCompleted = tasks.every(t => t.status === 'completed')
     const anyFailed = tasks.some(t => t.status === 'failed')
-
-    if (anyFailed) {
-      console.log(`[QueueManager] Project has failed tasks: ${projectId}`)
-      return
-    }
+    const anyPending = tasks.some(t => t.status === 'pending')
+    const anyProcessing = tasks.some(t => t.status === 'processing')
 
     if (allCompleted) {
       console.log(`[QueueManager] All tasks completed for project: ${projectId}`)
@@ -722,6 +719,13 @@ class QueueManager {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('pipeline:complete', { projectId })
       }
+    } else if (anyFailed && !anyPending && !anyProcessing) {
+      // Only mark project as failed if no pending/processing tasks remain
+      console.log(`[QueueManager] Project failed with no remaining work: ${projectId}`)
+      projectsQueries.updateProject({ id: projectId, status: 'failed' })
+    } else if (anyFailed) {
+      // Log but don't block - there are still tasks that might run
+      console.log(`[QueueManager] Project has failed tasks but work remains: ${projectId}`)
     }
   }
 }

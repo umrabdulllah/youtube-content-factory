@@ -46,6 +46,8 @@ export const IPC_CHANNELS = {
     RESUME: 'queue:resume',
     CANCEL_TASK: 'queue:cancelTask',
     RETRY_TASK: 'queue:retryTask',
+    RETRY_FAILED_BY_PROJECT: 'queue:retryFailedByProject',
+    GET_BY_PROJECT: 'queue:getByProject',
     REORDER_TASK: 'queue:reorderTask',
     ON_PROGRESS: 'queue:onProgress',
     ON_STATUS_CHANGE: 'queue:onStatusChange',

@@ -322,6 +322,25 @@ export function retryTask(id: string): void {
   `).run(id)
 }
 
+export function retryFailedTasksByProject(projectId: string): number {
+  const db = getDatabase()
+
+  const result = db.prepare(`
+    UPDATE queue_tasks SET
+      status = 'pending',
+      progress = 0,
+      progress_details = NULL,
+      error = NULL,
+      error_stack = NULL,
+      started_at = NULL,
+      completed_at = NULL,
+      attempts = 0
+    WHERE project_id = ? AND (status = 'failed' OR status = 'cancelled')
+  `).run(projectId)
+
+  return result.changes
+}
+
 export function updateTaskPriority(id: string, priority: number): void {
   const db = getDatabase()
   db.prepare(`UPDATE queue_tasks SET priority = ? WHERE id = ?`).run(priority, id)
@@ -463,9 +482,21 @@ export function claimEligibleTasks(
     for (const row of pendingTasks) {
       const task = mapRow(row)
 
-      // Check dependency - skip if dependency exists and not completed
-      if (row.depends_on_task_id && row.dependency_status !== 'completed') {
-        continue
+      // Check dependency
+      if (row.depends_on_task_id) {
+        if (row.dependency_status === 'failed') {
+          // Cancel this task since its dependency permanently failed
+          db.prepare(`
+            UPDATE queue_tasks
+            SET status = 'cancelled', error = 'Dependency task failed'
+            WHERE id = ?
+          `).run(task.id)
+          continue
+        }
+        if (row.dependency_status !== 'completed') {
+          // Wait for dependency to complete
+          continue
+        }
       }
 
       // Check project limit

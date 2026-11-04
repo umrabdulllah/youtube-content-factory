@@ -17,6 +17,47 @@ const authStore = new Store({
 
 let supabaseClient: SupabaseClient | null = null
 
+// Circuit breaker state - prevents repeated failures from flooding logs
+let consecutiveFailures = 0
+let circuitOpenUntil: number | null = null
+const MAX_FAILURES = 3
+const COOLDOWN_MS = 5 * 60 * 1000 // 5 minutes
+
+/**
+ * Check if circuit breaker is open (should skip requests)
+ */
+export function isCircuitOpen(): boolean {
+  if (circuitOpenUntil && Date.now() < circuitOpenUntil) {
+    return true // Circuit still open, skip request
+  }
+  if (circuitOpenUntil && Date.now() >= circuitOpenUntil) {
+    circuitOpenUntil = null // Reset for half-open state
+  }
+  return false
+}
+
+/**
+ * Record a network failure - opens circuit after MAX_FAILURES
+ */
+export function recordFailure(): void {
+  consecutiveFailures++
+  if (consecutiveFailures >= MAX_FAILURES && !circuitOpenUntil) {
+    circuitOpenUntil = Date.now() + COOLDOWN_MS
+    console.log('[Supabase] Circuit breaker opened - pausing requests for 5 minutes')
+  }
+}
+
+/**
+ * Record a successful request - resets circuit breaker
+ */
+export function recordSuccess(): void {
+  if (consecutiveFailures > 0 || circuitOpenUntil) {
+    console.log('[Supabase] Connection restored')
+  }
+  consecutiveFailures = 0
+  circuitOpenUntil = null
+}
+
 /**
  * Initialize the Supabase client
  * Should be called early in app startup

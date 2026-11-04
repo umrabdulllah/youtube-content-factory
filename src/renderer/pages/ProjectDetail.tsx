@@ -20,6 +20,7 @@ import {
   Pause,
   Volume2,
   VolumeX,
+  RotateCcw,
 } from 'lucide-react'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card'
@@ -76,6 +77,10 @@ export function ProjectDetail() {
 
   // Subtitles state
   const [showSubtitles, setShowSubtitles] = React.useState(false)
+
+  // Queue tasks state for retry functionality
+  const [hasFailedTasks, setHasFailedTasks] = React.useState(false)
+  const [retrying, setRetrying] = React.useState(false)
 
   React.useEffect(() => {
     if (id) {
@@ -144,6 +149,15 @@ export function ProjectDetail() {
       if (projectData) {
         const channelData = await window.api.channels.getById(projectData.channelId)
         setChannel(channelData)
+
+        // Check for failed/cancelled tasks when generating
+        if (projectData.status === 'generating' || projectData.status === 'queued') {
+          const tasks = await window.api.queue.getByProject(projectData.id)
+          const hasFailed = tasks.some(t => t.status === 'failed' || t.status === 'cancelled')
+          setHasFailedTasks(hasFailed)
+        } else {
+          setHasFailedTasks(false)
+        }
       }
     } catch (error) {
       console.error('Failed to load project:', error)
@@ -230,6 +244,27 @@ export function ProjectDetail() {
     } catch (error) {
       console.error('Failed to queue project:', error)
       toast({ title: 'Error', description: 'Failed to queue project', variant: 'destructive' })
+    }
+  }
+
+  const handleRetryFailed = async () => {
+    if (!project || retrying) return
+
+    setRetrying(true)
+    try {
+      const result = await window.api.queue.retryFailedByProject(project.id)
+      if (result.retriedCount > 0) {
+        toast({ title: 'Success', description: `Retrying ${result.retriedCount} failed task(s)`, variant: 'success' })
+        setHasFailedTasks(false)
+        loadProject()
+      } else {
+        toast({ title: 'Info', description: 'No failed tasks to retry', variant: 'default' })
+      }
+    } catch (error) {
+      console.error('Failed to retry tasks:', error)
+      toast({ title: 'Error', description: 'Failed to retry tasks', variant: 'destructive' })
+    } finally {
+      setRetrying(false)
     }
   }
 
@@ -418,6 +453,13 @@ export function ProjectDetail() {
             <Button onClick={handleGenerate} className="gap-2">
               <Sparkles className="w-4 h-4" />
               Generate
+            </Button>
+          )}
+
+          {(project.status === 'generating' || project.status === 'queued') && hasFailedTasks && (
+            <Button onClick={handleRetryFailed} variant="outline" disabled={retrying} className="gap-2">
+              <RotateCcw className={`w-4 h-4 ${retrying ? 'animate-spin' : ''}`} />
+              {retrying ? 'Retrying...' : 'Retry Failed'}
             </Button>
           )}
 

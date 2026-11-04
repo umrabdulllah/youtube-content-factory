@@ -13,6 +13,7 @@ import type {
   ProjectWithChannel,
   CreateProjectInput,
   UpdateProjectInput,
+  QueueTask,
   QueueTaskWithProject,
   QueueStats,
   AppSettings,
@@ -127,6 +128,10 @@ const api = {
       ipcRenderer.invoke(IPC_CHANNELS.QUEUE.CANCEL_TASK, taskId),
     retryTask: (taskId: string): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.QUEUE.RETRY_TASK, taskId),
+    retryFailedByProject: (projectId: string): Promise<{ retriedCount: number }> =>
+      ipcRenderer.invoke(IPC_CHANNELS.QUEUE.RETRY_FAILED_BY_PROJECT, projectId),
+    getByProject: (projectId: string): Promise<QueueTask[]> =>
+      ipcRenderer.invoke(IPC_CHANNELS.QUEUE.GET_BY_PROJECT, projectId),
     reorderTask: (taskId: string, newPriority: number): Promise<void> =>
       ipcRenderer.invoke(IPC_CHANNELS.QUEUE.REORDER_TASK, taskId, newPriority),
     onProgress: (callback: (data: { taskId: string; progress: number; progressDetails?: Record<string, unknown> }) => void) => {

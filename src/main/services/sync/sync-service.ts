@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events'
 import { BrowserWindow } from 'electron'
 import { v4 as uuid } from 'uuid'
-import { getSupabase, isSupabaseConfigured } from '../supabase'
+import { getSupabase, isSupabaseConfigured, isCircuitOpen, recordFailure, recordSuccess } from '../supabase'
 import { getOfflineQueue, cleanupOfflineQueue } from './offline-queue'
 import {
   getLastSyncTime,
@@ -104,13 +104,21 @@ export class SyncService extends EventEmitter {
       return false
     }
 
+    // Skip if circuit breaker is open (too many recent failures)
+    if (isCircuitOpen()) {
+      this.isOnline = false
+      return false
+    }
+
     try {
       const supabase = getSupabase()
       // Simple query to check connectivity
       await supabase.from('user_profiles').select('id').limit(1)
       this.isOnline = true
+      recordSuccess()
     } catch {
       this.isOnline = false
+      recordFailure()
     }
 
     return this.isOnline
@@ -357,6 +365,13 @@ export class SyncService extends EventEmitter {
       const editorId = this.currentUserId || getEditorId()
       if (!editorId || !isSupabaseConfigured()) return
 
+      // Skip if circuit breaker is open (too many recent failures)
+      if (isCircuitOpen()) {
+        this.isOnline = false
+        this.emitStateChange()
+        return
+      }
+
       try {
         const supabase = getSupabase()
         await supabase.from('activity_log').insert({
@@ -366,8 +381,10 @@ export class SyncService extends EventEmitter {
           created_at: new Date().toISOString(),
         })
         this.isOnline = true
+        recordSuccess()
       } catch {
         this.isOnline = false
+        recordFailure()
       }
 
       this.emitStateChange()

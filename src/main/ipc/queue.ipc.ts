@@ -46,6 +46,19 @@ export function registerQueueHandlers(): void {
     })
   })
 
+  ipcMain.handle(IPC_CHANNELS.QUEUE.RETRY_FAILED_BY_PROJECT, async (_, projectId: string) => {
+    return handleIpcError(async () => {
+      const count = queueQueries.retryFailedTasksByProject(projectId)
+      return { retriedCount: count }
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.QUEUE.GET_BY_PROJECT, async (_, projectId: string) => {
+    return handleIpcError(async () => {
+      return queueQueries.getQueueTasksByProject(projectId)
+    })
+  })
+
   ipcMain.handle(IPC_CHANNELS.QUEUE.REORDER_TASK, async (_, taskId: string, newPriority: number) => {
     return handleIpcError(async () => {
       // Validate priority (0-100)
